@@ -1,0 +1,956 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mandelbrot Precision Explorer</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #07100f;
+      --panel: #101816;
+      --line: #31413c;
+      --text: #eef5ef;
+      --muted: #aebcb4;
+      --accent: #6ee7b7;
+      --accent-2: #f9c74f;
+      --danger: #fb7185;
+      --button: #1a2824;
+      --button-hover: #253630;
+      --shadow: rgba(0, 0, 0, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      overflow: hidden;
+    }
+
+    button,
+    input,
+    select {
+      font: inherit;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 330px;
+      height: 100%;
+      min-height: 0;
+    }
+
+    .stage {
+      position: relative;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 25% 20%, rgba(110, 231, 183, 0.08), transparent 34%),
+        radial-gradient(circle at 70% 80%, rgba(249, 199, 79, 0.06), transparent 34%),
+        #030606;
+      cursor: crosshair;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      image-rendering: auto;
+    }
+
+    .selection {
+      position: absolute;
+      display: none;
+      border: 1px solid var(--accent-2);
+      background: rgba(249, 199, 79, 0.1);
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.12);
+      pointer-events: none;
+    }
+
+    .hud {
+      position: absolute;
+      left: 14px;
+      bottom: 14px;
+      max-width: min(560px, calc(100% - 28px));
+      padding: 10px 12px;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      border-radius: 8px;
+      background: rgba(7, 16, 15, 0.78);
+      box-shadow: 0 12px 36px var(--shadow);
+      backdrop-filter: blur(8px);
+      color: var(--muted);
+      display: grid;
+      gap: 3px;
+    }
+
+    .hud strong {
+      color: var(--text);
+      font-weight: 650;
+    }
+
+    .sidebar {
+      min-width: 0;
+      overflow: auto;
+      border-left: 1px solid var(--line);
+      background: var(--panel);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 19px;
+      line-height: 1.2;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .group {
+      display: grid;
+      gap: 10px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+    }
+
+    .group:first-of-type {
+      border-top: 0;
+      padding-top: 0;
+    }
+
+    .group-title {
+      margin: 0;
+      color: var(--accent);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-weight: 800;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .row label,
+    .field label {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .value {
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+      text-align: right;
+    }
+
+    .buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .button-wide {
+      grid-column: 1 / -1;
+    }
+
+    button {
+      min-height: 36px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--button);
+      color: var(--text);
+      cursor: pointer;
+      padding: 8px 10px;
+      transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
+    }
+
+    button:hover {
+      background: var(--button-hover);
+      border-color: #4d635b;
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+
+    button.primary {
+      border-color: rgba(110, 231, 183, 0.65);
+      background: #173227;
+    }
+
+    button.danger {
+      border-color: rgba(251, 113, 133, 0.45);
+    }
+
+    select,
+    input[type="number"],
+    input[type="text"] {
+      width: 100%;
+      min-height: 36px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #081210;
+      color: var(--text);
+      padding: 7px 9px;
+      outline: none;
+    }
+
+    select:focus,
+    input:focus {
+      border-color: var(--accent);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+
+    .field {
+      display: grid;
+      gap: 5px;
+    }
+
+    .coord-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .note {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .status {
+      min-height: 36px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px 10px;
+      color: var(--muted);
+      background: #081210;
+    }
+
+    .progress {
+      height: 6px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: #050b0a;
+    }
+
+    .progress > div {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      transition: width 120ms ease;
+    }
+
+    @media (max-width: 880px) {
+      body {
+        overflow: auto;
+      }
+
+      .app {
+        grid-template-columns: 1fr;
+        grid-template-rows: minmax(420px, 68vh) auto;
+        height: auto;
+        min-height: 100%;
+      }
+
+      .sidebar {
+        border-left: 0;
+        border-top: 1px solid var(--line);
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="stage" id="stage" aria-label="Mandelbrot viewport">
+      <canvas id="canvas"></canvas>
+      <div class="selection" id="selection"></div>
+      <div class="hud">
+        <div><strong>Right click</strong> zooms into the clicked point. <strong>Shift + right click</strong> zooms out.</div>
+        <div><strong>Drag</strong> to select a region. Use <strong>Render</strong> for a clean recalculation.</div>
+      </div>
+    </section>
+
+    <aside class="sidebar">
+      <header>
+        <h1>Mandelbrot Precision Explorer</h1>
+        <p class="subtitle">Arbitrary-precision fixed-point zooming for deep visual exploration.</p>
+      </header>
+
+      <section class="group">
+        <h2 class="group-title">View</h2>
+        <div class="row">
+          <label>Center real</label>
+          <div class="value" id="centerXText">-0.5</div>
+        </div>
+        <div class="row">
+          <label>Center imaginary</label>
+          <div class="value" id="centerYText">0</div>
+        </div>
+        <div class="row">
+          <label>Width</label>
+          <div class="value" id="widthText">3.5</div>
+        </div>
+        <div class="row">
+          <label>Zoom</label>
+          <div class="value" id="zoomText">1x</div>
+        </div>
+      </section>
+
+      <section class="group">
+        <h2 class="group-title">Render</h2>
+        <div class="field">
+          <label for="quality">Quality</label>
+          <select id="quality">
+            <option value="preview">Preview</option>
+            <option value="fine" selected>Fine</option>
+            <option value="ultra">Ultra</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="sampling">Edge smoothing</label>
+          <select id="sampling">
+            <option value="1">Off</option>
+            <option value="4" selected>Clean 4x</option>
+            <option value="9">Detailed 9x</option>
+            <option value="16">Extreme 16x</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="maxIter">Maximum iterations</label>
+          <input id="maxIter" type="number" min="32" max="20000" step="32" value="512">
+        </div>
+        <div class="field">
+          <label for="precision">Precision bits</label>
+          <input id="precision" type="number" min="80" max="4096" step="16" value="160">
+        </div>
+        <div class="field">
+          <label for="zoomFactor">Right-click zoom factor</label>
+          <input id="zoomFactor" type="range" min="1.5" max="20" step="0.5" value="4">
+        </div>
+        <div class="row">
+          <label>Zoom factor</label>
+          <div class="value" id="zoomFactorText">4x</div>
+        </div>
+        <div class="buttons">
+          <button class="primary button-wide" id="renderBtn">Render</button>
+          <button id="zoomInBtn">Zoom In</button>
+          <button id="zoomOutBtn">Zoom Out</button>
+          <button id="undoBtn">Undo</button>
+          <button class="danger" id="resetBtn">Reset</button>
+        </div>
+      </section>
+
+      <section class="group">
+        <h2 class="group-title">Go To</h2>
+        <div class="coord-grid">
+          <div class="field">
+            <label for="realInput">Real</label>
+            <input id="realInput" type="text" value="-0.5">
+          </div>
+          <div class="field">
+            <label for="imagInput">Imag</label>
+            <input id="imagInput" type="text" value="0">
+          </div>
+        </div>
+        <div class="field">
+          <label for="widthInput">View width</label>
+          <input id="widthInput" type="text" value="3.5">
+        </div>
+        <button id="goBtn">Set View</button>
+        <p class="note">Decimal coordinates are accepted, including scientific notation such as 1.2e-45.</p>
+      </section>
+
+      <section class="group">
+        <h2 class="group-title">Status</h2>
+        <div class="status" id="status">Ready.</div>
+        <div class="progress" aria-hidden="true"><div id="progressBar"></div></div>
+        <div class="row">
+          <label>Mode</label>
+          <div class="value" id="modeText">BigInt</div>
+        </div>
+        <div class="row">
+          <label>Frame</label>
+          <div class="value" id="frameText">0 x 0</div>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <script>
+    "use strict";
+
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d", { alpha: false });
+    const stage = document.getElementById("stage");
+    const selectionEl = document.getElementById("selection");
+    const statusEl = document.getElementById("status");
+    const progressBar = document.getElementById("progressBar");
+    const qualityEl = document.getElementById("quality");
+    const samplingEl = document.getElementById("sampling");
+    const maxIterEl = document.getElementById("maxIter");
+    const precisionEl = document.getElementById("precision");
+    const zoomFactorEl = document.getElementById("zoomFactor");
+    const zoomFactorText = document.getElementById("zoomFactorText");
+    const centerXText = document.getElementById("centerXText");
+    const centerYText = document.getElementById("centerYText");
+    const widthText = document.getElementById("widthText");
+    const zoomText = document.getElementById("zoomText");
+    const modeText = document.getElementById("modeText");
+    const frameText = document.getElementById("frameText");
+    const realInput = document.getElementById("realInput");
+    const imagInput = document.getElementById("imagInput");
+    const widthInput = document.getElementById("widthInput");
+
+    const QUALITY = {
+      preview: { scale: 0.65, blockRows: 10, maxSide: 1000 },
+      fine: { scale: 1.0, blockRows: 5, maxSide: 1800 },
+      ultra: { scale: 1.2, blockRows: 2, maxSide: 2400 }
+    };
+
+    const SAMPLE_PATTERNS = {
+      1: [{ x: 8, y: 8 }],
+      4: [
+        { x: 4, y: 4 },
+        { x: 12, y: 4 },
+        { x: 4, y: 12 },
+        { x: 12, y: 12 }
+      ],
+      9: [
+        { x: 3, y: 3 },
+        { x: 8, y: 3 },
+        { x: 13, y: 3 },
+        { x: 3, y: 8 },
+        { x: 8, y: 8 },
+        { x: 13, y: 8 },
+        { x: 3, y: 13 },
+        { x: 8, y: 13 },
+        { x: 13, y: 13 }
+      ],
+      16: [
+        { x: 2, y: 2 },
+        { x: 6, y: 2 },
+        { x: 10, y: 2 },
+        { x: 14, y: 2 },
+        { x: 2, y: 6 },
+        { x: 6, y: 6 },
+        { x: 10, y: 6 },
+        { x: 14, y: 6 },
+        { x: 2, y: 10 },
+        { x: 6, y: 10 },
+        { x: 10, y: 10 },
+        { x: 14, y: 10 },
+        { x: 2, y: 14 },
+        { x: 6, y: 14 },
+        { x: 10, y: 14 },
+        { x: 14, y: 14 }
+      ]
+    };
+
+    let precisionBits = 160;
+    let scale = 1n << BigInt(precisionBits);
+    let state = {
+      centerX: decimalToFixed("-0.5"),
+      centerY: decimalToFixed("0"),
+      width: decimalToFixed("3.5")
+    };
+    let history = [];
+    let renderToken = 0;
+    let imageData = null;
+    let drag = null;
+
+    function decimalToFixed(raw) {
+      let text = String(raw).trim().toLowerCase();
+      if (!text) throw new Error("Empty decimal value");
+      let sign = 1n;
+      if (text[0] === "-") {
+        sign = -1n;
+        text = text.slice(1);
+      } else if (text[0] === "+") {
+        text = text.slice(1);
+      }
+
+      let exponent = 0;
+      if (text.includes("e")) {
+        const parts = text.split("e");
+        text = parts[0];
+        exponent = Number(parts[1]);
+        if (!Number.isInteger(exponent)) throw new Error("Invalid exponent");
+      }
+
+      let whole = text;
+      let fraction = "";
+      if (text.includes(".")) {
+        const parts = text.split(".");
+        whole = parts[0] || "0";
+        fraction = parts[1] || "";
+      }
+
+      if (!/^\d+$/.test(whole || "0") || !/^\d*$/.test(fraction)) {
+        throw new Error("Invalid decimal value");
+      }
+
+      let digits = (whole + fraction).replace(/^0+(?=\d)/, "") || "0";
+      let decimalPlaces = fraction.length - exponent;
+      if (decimalPlaces < 0) {
+        digits += "0".repeat(-decimalPlaces);
+        decimalPlaces = 0;
+      }
+
+      const numerator = BigInt(digits) * scale;
+      const denominator = 10n ** BigInt(decimalPlaces);
+      return sign * ((numerator + denominator / 2n) / denominator);
+    }
+
+    function fixedToDecimal(value, digits = 18) {
+      const sign = value < 0n ? "-" : "";
+      let n = value < 0n ? -value : value;
+      const whole = n / scale;
+      let rem = n % scale;
+      let fraction = "";
+      for (let i = 0; i < digits && rem !== 0n; i += 1) {
+        rem *= 10n;
+        fraction += String(rem / scale);
+        rem %= scale;
+      }
+      fraction = fraction.replace(/0+$/, "");
+      return sign + whole.toString() + (fraction ? "." + fraction : "");
+    }
+
+    function fixedToNumber(value) {
+      if (value === 0n) return 0;
+      const sign = value < 0n ? -1 : 1;
+      let n = value < 0n ? -value : value;
+      const bits = n.toString(2).length;
+      if (bits <= 53 && precisionBits <= 1023) {
+        return sign * Number(n) / 2 ** precisionBits;
+      }
+      const shift = Math.max(0, bits - 53);
+      const mantissa = Number(n >> BigInt(shift));
+      return sign * mantissa * 2 ** (shift - precisionBits);
+    }
+
+    function resizeFixed(value, oldBits, newBits) {
+      const shift = Math.abs(newBits - oldBits);
+      if (newBits > oldBits) return value << BigInt(shift);
+      return value >> BigInt(shift);
+    }
+
+    function setPrecisionBits(bits) {
+      bits = Math.max(80, Math.min(4096, Math.round(bits)));
+      if (bits === precisionBits) return;
+      const oldBits = precisionBits;
+      precisionBits = bits;
+      state = {
+        centerX: resizeFixed(state.centerX, oldBits, bits),
+        centerY: resizeFixed(state.centerY, oldBits, bits),
+        width: resizeFixed(state.width, oldBits, bits)
+      };
+      history = history.map((entry) => ({
+        centerX: resizeFixed(entry.centerX, oldBits, bits),
+        centerY: resizeFixed(entry.centerY, oldBits, bits),
+        width: resizeFixed(entry.width, oldBits, bits)
+      }));
+      scale = 1n << BigInt(bits);
+      precisionEl.value = String(bits);
+    }
+
+    function pushHistory() {
+      history.push({ ...state });
+      if (history.length > 80) history.shift();
+    }
+
+    function autoPrecisionForNextZoom() {
+      const widthNumber = Math.abs(fixedToNumber(state.width));
+      const zoomDepth = Number.isFinite(widthNumber) && widthNumber > 0
+        ? Math.max(0, -Math.log2(widthNumber / 3.5))
+        : precisionBits - 96;
+      const needed = Math.ceil(96 + zoomDepth + Math.log2(Math.max(canvas.width, 1)) * 2);
+      if (needed > precisionBits - 24) setPrecisionBits(Math.min(4096, needed + 64));
+    }
+
+    function getRenderSize() {
+      const rect = stage.getBoundingClientRect();
+      const q = QUALITY[qualityEl.value] || QUALITY.fine;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      let width = Math.max(160, Math.round(rect.width * q.scale * dpr));
+      let height = Math.max(120, Math.round(rect.height * q.scale * dpr));
+      const longest = Math.max(width, height);
+      if (longest > q.maxSide) {
+        const clamp = q.maxSide / longest;
+        width = Math.max(160, Math.round(width * clamp));
+        height = Math.max(120, Math.round(height * clamp));
+      }
+      return { width, height, blockRows: q.blockRows };
+    }
+
+    function updateCanvasSize() {
+      const size = getRenderSize();
+      if (canvas.width !== size.width || canvas.height !== size.height) {
+        canvas.width = size.width;
+        canvas.height = size.height;
+      }
+      frameText.textContent = `${canvas.width} x ${canvas.height}`;
+      return size;
+    }
+
+    function colorFor(iter, maxIter, zr, zi) {
+      if (iter >= maxIter) return [2, 5, 5];
+      const zn = Math.log(Math.max(1.000001, Math.hypot(zr, zi))) / Math.LN2;
+      const smooth = iter + 1 - Math.log(Math.max(0.000001, zn)) / Math.LN2;
+      const t = smooth / maxIter;
+      const hue = 0.58 + 0.62 * t;
+      const sat = 0.72;
+      const lum = 0.46 + 0.18 * Math.sin(t * Math.PI);
+      return hslToRgb(hue % 1, sat, lum);
+    }
+
+    function hslToRgb(h, s, l) {
+      const hue2rgb = (p, q, t) => {
+        if (t < 0) t += 1;
+        if (t > 1) t -= 1;
+        if (t < 1 / 6) return p + (q - p) * 6 * t;
+        if (t < 1 / 2) return q;
+        if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+        return p;
+      };
+      const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+      const p = 2 * l - q;
+      return [
+        Math.round(hue2rgb(p, q, h + 1 / 3) * 255),
+        Math.round(hue2rgb(p, q, h) * 255),
+        Math.round(hue2rgb(p, q, h - 1 / 3) * 255)
+      ];
+    }
+
+    function escapeFixed(cx, cy, maxIter) {
+      let zr = 0n;
+      let zi = 0n;
+      const bailout = 4n * scale;
+      let iter = 0;
+      for (; iter < maxIter; iter += 1) {
+        const zr2 = (zr * zr) >> BigInt(precisionBits);
+        const zi2 = (zi * zi) >> BigInt(precisionBits);
+        if (zr2 + zi2 > bailout) break;
+        const zri = (zr * zi) >> BigInt(precisionBits - 1);
+        zr = zr2 - zi2 + cx;
+        zi = zri + cy;
+      }
+      return { iter, zr: fixedToNumber(zr), zi: fixedToNumber(zi) };
+    }
+
+    function escapeDouble(cx, cy, maxIter) {
+      let zr = 0;
+      let zi = 0;
+      let iter = 0;
+      for (; iter < maxIter; iter += 1) {
+        const zr2 = zr * zr;
+        const zi2 = zi * zi;
+        if (zr2 + zi2 > 4) break;
+        zi = 2 * zr * zi + cy;
+        zr = zr2 - zi2 + cx;
+      }
+      return { iter, zr, zi };
+    }
+
+    function activeSamplePattern() {
+      const count = Number(samplingEl.value) || 1;
+      return SAMPLE_PATTERNS[count] || SAMPLE_PATTERNS[1];
+    }
+
+    function render() {
+      renderToken += 1;
+      const token = renderToken;
+      const size = updateCanvasSize();
+      const maxIter = Math.max(32, Math.min(20000, Number(maxIterEl.value) || 512));
+      maxIterEl.value = String(maxIter);
+      const samples = activeSamplePattern();
+      const sampleDenominator = 16n;
+      imageData = ctx.createImageData(canvas.width, canvas.height);
+
+      const w = BigInt(canvas.width);
+      const h = BigInt(canvas.height);
+      const aspectHeight = (state.width * h) / w;
+      const x0 = state.centerX - state.width / 2n;
+      const y0 = state.centerY - aspectHeight / 2n;
+      const widthNumber = Math.abs(fixedToNumber(state.width));
+      const heightNumber = Math.abs(fixedToNumber(aspectHeight));
+      const useDouble = Number.isFinite(widthNumber) && widthNumber > 1e-12;
+      const x0Number = fixedToNumber(x0);
+      const y0Number = fixedToNumber(y0);
+
+      if (!useDouble && ((state.width / (w * sampleDenominator)) === 0n || (aspectHeight / (h * sampleDenominator)) === 0n)) {
+        setPrecisionBits(Math.min(4096, precisionBits + 128));
+        statusEl.textContent = "Precision increased because one screen pixel was smaller than the current fixed-point step.";
+        return render();
+      }
+
+      let y = 0;
+      const started = performance.now();
+      statusEl.textContent = samples.length > 1 ? `Rendering with ${samples.length}x smoothing...` : "Rendering...";
+      progressBar.style.width = "0%";
+      updateReadout();
+      modeText.textContent = useDouble ? "Fast float preview" : `BigInt, ${precisionBits} bits`;
+
+      function drawChunk() {
+        if (token !== renderToken) return;
+        const rowEnd = Math.min(canvas.height, y + size.blockRows);
+        for (; y < rowEnd; y += 1) {
+          for (let x = 0; x < canvas.width; x += 1) {
+            let red = 0;
+            let green = 0;
+            let blue = 0;
+            for (const sample of samples) {
+              let result;
+              if (useDouble) {
+                const sx = x0Number + widthNumber * (x + sample.x / 16) / canvas.width;
+                const sy = y0Number + heightNumber * (y + sample.y / 16) / canvas.height;
+                result = escapeDouble(sx, sy, maxIter);
+              } else {
+                const sx = x0 + (state.width * BigInt(x * 16 + sample.x)) / (w * sampleDenominator);
+                const sy = y0 + (aspectHeight * BigInt(y * 16 + sample.y)) / (h * sampleDenominator);
+                result = escapeFixed(sx, sy, maxIter);
+              }
+              const [r, g, b] = colorFor(result.iter, maxIter, result.zr, result.zi);
+              red += r;
+              green += g;
+              blue += b;
+            }
+            const i = (y * canvas.width + x) * 4;
+            imageData.data[i] = Math.round(red / samples.length);
+            imageData.data[i + 1] = Math.round(green / samples.length);
+            imageData.data[i + 2] = Math.round(blue / samples.length);
+            imageData.data[i + 3] = 255;
+          }
+        }
+        ctx.putImageData(imageData, 0, 0);
+        const pct = Math.round((y / canvas.height) * 100);
+        progressBar.style.width = `${pct}%`;
+        if (y < canvas.height) {
+          requestAnimationFrame(drawChunk);
+        } else {
+          const seconds = ((performance.now() - started) / 1000).toFixed(2);
+          statusEl.textContent = samples.length > 1
+            ? `Rendered ${samples.length}x smoothed image in ${seconds}s.`
+            : `Rendered in ${seconds}s.`;
+          progressBar.style.width = "100%";
+        }
+      }
+
+      requestAnimationFrame(drawChunk);
+    }
+
+    function screenToComplex(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const px = Math.max(0, Math.min(canvas.width - 1, Math.round((clientX - rect.left) * canvas.width / rect.width)));
+      const py = Math.max(0, Math.min(canvas.height - 1, Math.round((clientY - rect.top) * canvas.height / rect.height)));
+      const aspectHeight = (state.width * BigInt(canvas.height)) / BigInt(canvas.width);
+      const x0 = state.centerX - state.width / 2n;
+      const y0 = state.centerY - aspectHeight / 2n;
+      return {
+        x: x0 + (state.width * BigInt(px)) / BigInt(canvas.width),
+        y: y0 + (aspectHeight * BigInt(py)) / BigInt(canvas.height)
+      };
+    }
+
+    function zoomAt(clientX, clientY, factor) {
+      autoPrecisionForNextZoom();
+      pushHistory();
+      const point = screenToComplex(clientX, clientY);
+      state.centerX = point.x;
+      state.centerY = point.y;
+      state.width = divideFixedByNumber(state.width, factor);
+      render();
+    }
+
+    function divideFixedByNumber(value, factor) {
+      const scaled = BigInt(Math.round(factor * 1000000));
+      return (value * 1000000n) / scaled;
+    }
+
+    function zoomByFactor(factor) {
+      autoPrecisionForNextZoom();
+      pushHistory();
+      state.width = factor > 1
+        ? divideFixedByNumber(state.width, factor)
+        : state.width * BigInt(Math.round(1 / factor * 1000000)) / 1000000n;
+      render();
+    }
+
+    function zoomToSelection(start, end) {
+      const rect = canvas.getBoundingClientRect();
+      const left = Math.min(start.x, end.x);
+      const right = Math.max(start.x, end.x);
+      const top = Math.min(start.y, end.y);
+      const bottom = Math.max(start.y, end.y);
+      const minSize = 8;
+      if (right - left < minSize || bottom - top < minSize) return;
+
+      autoPrecisionForNextZoom();
+      pushHistory();
+      const center = screenToComplex((left + right) / 2, (top + bottom) / 2);
+      const selectedCanvasWidth = BigInt(Math.max(1, Math.round((right - left) * canvas.width / rect.width)));
+      state.centerX = center.x;
+      state.centerY = center.y;
+      state.width = (state.width * selectedCanvasWidth) / BigInt(canvas.width);
+      render();
+    }
+
+    function updateReadout() {
+      centerXText.textContent = fixedToDecimal(state.centerX, 24);
+      centerYText.textContent = fixedToDecimal(state.centerY, 24);
+      widthText.textContent = fixedToDecimal(state.width, 24);
+      const zoomApprox = 3.5 / fixedToNumber(state.width);
+      zoomText.textContent = Number.isFinite(zoomApprox)
+        ? `${zoomApprox.toExponential(4)}x`
+        : "extreme";
+      realInput.value = fixedToDecimal(state.centerX, 24);
+      imagInput.value = fixedToDecimal(state.centerY, 24);
+      widthInput.value = fixedToDecimal(state.width, 24);
+      modeText.textContent = `BigInt, ${precisionBits} bits`;
+      frameText.textContent = `${canvas.width} x ${canvas.height}`;
+    }
+
+    function resetView() {
+      pushHistory();
+      setPrecisionBits(160);
+      state = {
+        centerX: decimalToFixed("-0.5"),
+        centerY: decimalToFixed("0"),
+        width: decimalToFixed("3.5")
+      };
+      render();
+    }
+
+    function setViewFromInputs() {
+      try {
+        pushHistory();
+        const requestedBits = Math.max(80, Math.min(4096, Number(precisionEl.value) || precisionBits));
+        setPrecisionBits(requestedBits);
+        const next = {
+          centerX: decimalToFixed(realInput.value),
+          centerY: decimalToFixed(imagInput.value),
+          width: decimalToFixed(widthInput.value)
+        };
+        if (next.width <= 0n) throw new Error("View width must be positive");
+        state = next;
+        render();
+      } catch (error) {
+        statusEl.textContent = error.message;
+      }
+    }
+
+    stage.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      const factor = Number(zoomFactorEl.value) || 4;
+      zoomAt(event.clientX, event.clientY, event.shiftKey ? 1 / factor : factor);
+    });
+
+    stage.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      stage.setPointerCapture(event.pointerId);
+      const rect = stage.getBoundingClientRect();
+      drag = { x: event.clientX, y: event.clientY, currentX: event.clientX, currentY: event.clientY };
+      selectionEl.style.display = "block";
+      selectionEl.style.left = `${event.clientX - rect.left}px`;
+      selectionEl.style.top = `${event.clientY - rect.top}px`;
+      selectionEl.style.width = "0px";
+      selectionEl.style.height = "0px";
+    });
+
+    stage.addEventListener("pointermove", (event) => {
+      if (!drag) return;
+      drag.currentX = event.clientX;
+      drag.currentY = event.clientY;
+      const rect = stage.getBoundingClientRect();
+      const left = Math.min(drag.x, drag.currentX);
+      const top = Math.min(drag.y, drag.currentY);
+      const width = Math.abs(drag.currentX - drag.x);
+      const height = Math.abs(drag.currentY - drag.y);
+      selectionEl.style.left = `${left - rect.left}px`;
+      selectionEl.style.top = `${top - rect.top}px`;
+      selectionEl.style.width = `${width}px`;
+      selectionEl.style.height = `${height}px`;
+    });
+
+    stage.addEventListener("pointerup", (event) => {
+      if (!drag || event.button !== 0) return;
+      const start = { x: drag.x, y: drag.y };
+      const end = { x: event.clientX, y: event.clientY };
+      drag = null;
+      selectionEl.style.display = "none";
+      zoomToSelection(start, end);
+    });
+
+    stage.addEventListener("pointercancel", () => {
+      drag = null;
+      selectionEl.style.display = "none";
+    });
+
+    window.addEventListener("keydown", (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        document.getElementById("undoBtn").click();
+      }
+    });
+
+    document.getElementById("renderBtn").addEventListener("click", () => {
+      setPrecisionBits(Number(precisionEl.value) || precisionBits);
+      render();
+    });
+    document.getElementById("zoomInBtn").addEventListener("click", () => zoomByFactor(Number(zoomFactorEl.value) || 4));
+    document.getElementById("zoomOutBtn").addEventListener("click", () => zoomByFactor(1 / (Number(zoomFactorEl.value) || 4)));
+    document.getElementById("resetBtn").addEventListener("click", resetView);
+    document.getElementById("goBtn").addEventListener("click", setViewFromInputs);
+    document.getElementById("undoBtn").addEventListener("click", () => {
+      const previous = history.pop();
+      if (!previous) {
+        statusEl.textContent = "No earlier view to restore.";
+        return;
+      }
+      state = previous;
+      render();
+    });
+
+    zoomFactorEl.addEventListener("input", () => {
+      zoomFactorText.textContent = `${zoomFactorEl.value}x`;
+    });
+
+    qualityEl.addEventListener("change", render);
+    samplingEl.addEventListener("change", render);
+    precisionEl.addEventListener("change", () => setPrecisionBits(Number(precisionEl.value) || precisionBits));
+
+    let resizeTimer = 0;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(render, 120);
+    });
+
+    updateCanvasSize();
+    updateReadout();
+    render();
+  </script>
+</body>
+</html>
